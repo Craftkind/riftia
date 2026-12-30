@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +35,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
+import eu.kanade.presentation.riftia.RiftiaHomeMode
 import eu.kanade.presentation.util.rememberAnimatedVectorPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
@@ -70,6 +72,22 @@ sealed interface TopLevelRoute : NavKey {
 
     @Composable
     fun options(isSelected: Boolean): TabOptions
+
+    @Serializable
+    data object Home : TopLevelRoute {
+        @Composable
+        override fun options(isSelected: Boolean): TabOptions {
+            val iconRes = if (isSelected) {
+                R.drawable.ic_riftia_home_filled
+            } else {
+                R.drawable.ic_riftia_home_outlined
+            }
+            return TabOptions(
+                title = "Home",
+                icon = painterResource(iconRes),
+            )
+        }
+    }
 
     @Serializable
     data object Library : TopLevelRoute {
@@ -136,7 +154,7 @@ sealed interface TopLevelRoute : NavKey {
 
 @Composable
 fun HomeScreen() {
-    val tabNavigator = rememberNavigator(TopLevelRoute.Library)
+    val tabNavigator = rememberNavigator(TopLevelRoute.Home)
     val navigator = LocalNavigator.current
     val resultEventBus = LocalResultEventBus.current
     val tabletUi = isTabletUi()
@@ -185,6 +203,12 @@ fun HomeScreen() {
             popTransitionSpec = { spec },
             predictivePopTransitionSpec = { predictiveBackPop() },
             entryProvider = entryProvider {
+                entry<TopLevelRoute.Home> {
+                    RiftiaHomeTab(
+                        onOpenFindBooks = { tabNavigator.replaceAll(TopLevelRoute.Browse) },
+                    )
+                }
+
                 entry<TopLevelRoute.Library> {
                     LibraryTab()
                 }
@@ -214,8 +238,14 @@ fun HomeScreen() {
                 if (it.query != null) resultEventBus.sendResult(LibrarySearchEvent(it.query))
                 TopLevelRoute.Library
             }
-            TabEvent.Updates -> TopLevelRoute.Updates
-            TabEvent.History -> TopLevelRoute.History
+            TabEvent.Updates -> {
+                resultEventBus.sendResult(RiftiaHomeModeEvent(RiftiaHomeMode.UPDATES))
+                TopLevelRoute.Home
+            }
+            TabEvent.History -> {
+                resultEventBus.sendResult(RiftiaHomeModeEvent(RiftiaHomeMode.HISTORY))
+                TopLevelRoute.Home
+            }
             is TabEvent.Browse -> {
                 if (it.toExtensions) resultEventBus.sendResult(BrowseShowExtensionsEvent)
                 TopLevelRoute.Browse
@@ -280,7 +310,7 @@ private fun tabBadge(tab: TopLevelRoute): (@Composable () -> Unit)? {
     val count by produceState(initialValue = 0, tab) {
         val graph = context.appGraph
         when (tab) {
-            is TopLevelRoute.Updates -> {
+            is TopLevelRoute.Home, is TopLevelRoute.Updates -> {
                 combine(
                     graph.libraryPreferences.newShowUpdatesCount.changes(),
                     graph.libraryPreferences.newUpdatesCount.changes(),
@@ -302,7 +332,7 @@ private fun tabBadge(tab: TopLevelRoute): (@Composable () -> Unit)? {
     return {
         Badge {
             val desc = when (tab) {
-                is TopLevelRoute.Updates -> pluralStringResource(
+                is TopLevelRoute.Home, is TopLevelRoute.Updates -> pluralStringResource(
                     MR.plurals.notification_chapters_generic,
                     count = count,
                     count,
@@ -350,9 +380,8 @@ private val spec = materialFadeThroughIn(
 ) togetherWith materialFadeThroughOut(durationMillis = TabFadeDuration)
 
 private val TABS: List<TopLevelRoute> = listOf(
+    TopLevelRoute.Home,
     TopLevelRoute.Library,
-    TopLevelRoute.Updates,
-    TopLevelRoute.History,
     TopLevelRoute.Browse,
     TopLevelRoute.More,
 )
