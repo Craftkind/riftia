@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarDefaults
@@ -14,7 +15,11 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -27,6 +32,7 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.more.settings.screen.about.getVersionName
+import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import kotlinx.serialization.Serializable
 import mihon.core.navigation.AboutRoute
@@ -43,6 +49,7 @@ import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.rounded.Palette
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.Security
+import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.rounded.Sync
 import mihon.presentation.core.util.isTabletUi
@@ -75,6 +82,20 @@ data object SettingsMainScreen : NavKey {
         val twoPane = isTabletUi()
         val containerColor = if (twoPane) getPalerSurface() else MaterialTheme.colorScheme.surface
         val topBarState = rememberTopAppBarState()
+        var showTechnical by rememberSaveable { mutableStateOf(false) }
+
+        val visibleItems = remember(showTechnical) {
+            items.filter { !it.isTechnical || showTechnical }
+        }
+        val technicalDetailOpen = if (twoPane) {
+            val detail = navigator.routes.takeLastWhile { it != SettingsMainScreen }.firstOrNull()
+            items.any { it.isTechnical && it.screen == detail }
+        } else {
+            false
+        }
+        LaunchedEffect(technicalDetailOpen) {
+            if (technicalDetailOpen) showTechnical = true
+        }
 
         Scaffold(
             topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(topBarState),
@@ -104,7 +125,7 @@ data object SettingsMainScreen : NavKey {
                 val state = rememberLazyListState()
                 val indexSelected = if (twoPane) {
                     val detail = navigator.routes.takeLastWhile { it != SettingsMainScreen }.firstOrNull()
-                    items.indexOfFirst { it.screen == detail }
+                    visibleItems.indexOfFirst { it.screen == detail }
                         .takeIf { it > -1 } // Don't trigger if route for right side hasn't been added yet
                         ?.also {
                             LaunchedEffect(Unit) {
@@ -124,7 +145,7 @@ data object SettingsMainScreen : NavKey {
                     contentPadding = contentPadding,
                 ) {
                     itemsIndexed(
-                        items = items,
+                        items = visibleItems.filter { it.screen != AboutRoute },
                         key = { _, item -> item.hashCode() },
                     ) { index, item ->
                         val selected = indexSelected == index
@@ -155,6 +176,52 @@ data object SettingsMainScreen : NavKey {
                             )
                         }
                     }
+
+                    item(key = "technical_toggle_divider") {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    }
+
+                    item(key = "technical_toggle") {
+                        SwitchPreferenceWidget(
+                            title = stringResource(MR.strings.pref_show_technical_settings),
+                            subtitle = stringResource(MR.strings.pref_show_technical_settings_summary),
+                            icon = MaterialSymbols.Rounded.Settings,
+                            checked = showTechnical,
+                            onCheckedChanged = { showTechnical = it },
+                        )
+                    }
+
+                    val aboutItem = items.first { it.screen == AboutRoute }
+                    item(key = "about_item") {
+                        val aboutIndex = visibleItems.indexOf(aboutItem)
+                        val selected = indexSelected == aboutIndex
+                        var modifier: Modifier = Modifier
+                        var contentColor = LocalContentColor.current
+                        if (twoPane) {
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .then(
+                                    if (selected) {
+                                        Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                            if (selected) {
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        }
+                        CompositionLocalProvider(LocalContentColor provides contentColor) {
+                            TextPreferenceWidget(
+                                modifier = modifier,
+                                title = stringResource(aboutItem.titleRes),
+                                subtitle = aboutItem.formatSubtitle(),
+                                icon = aboutItem.icon,
+                                onPreferenceClick = { navigator.navigate(aboutItem.screen, twoPane) },
+                            )
+                        }
+                    }
                 }
             },
         )
@@ -171,6 +238,7 @@ data object SettingsMainScreen : NavKey {
         val formatSubtitle: @Composable () -> String? = { subtitleRes?.let { stringResource(it) } },
         val icon: ImageVector,
         val screen: NavKey,
+        val isTechnical: Boolean = false,
     )
 
     private val items = listOf(
@@ -199,12 +267,6 @@ data object SettingsMainScreen : NavKey {
             screen = SettingsDownloadScreen,
         ),
         Item(
-            titleRes = MR.strings.pref_category_tracking,
-            subtitleRes = MR.strings.pref_tracking_summary,
-            icon = MaterialSymbols.Rounded.Sync,
-            screen = SettingsTrackingScreen,
-        ),
-        Item(
             titleRes = MR.strings.browse,
             subtitleRes = MR.strings.pref_browse_summary,
             icon = MaterialSymbols.Rounded.Explore,
@@ -223,10 +285,18 @@ data object SettingsMainScreen : NavKey {
             screen = SettingsSecurityScreen,
         ),
         Item(
+            titleRes = MR.strings.pref_category_tracking,
+            subtitleRes = MR.strings.pref_tracking_summary,
+            icon = MaterialSymbols.Rounded.Sync,
+            screen = SettingsTrackingScreen,
+            isTechnical = true,
+        ),
+        Item(
             titleRes = MR.strings.pref_category_advanced,
             subtitleRes = MR.strings.pref_advanced_summary,
             icon = MaterialSymbols.Rounded.Code,
             screen = SettingsAdvancedScreen,
+            isTechnical = true,
         ),
         Item(
             titleRes = MR.strings.pref_category_about,
