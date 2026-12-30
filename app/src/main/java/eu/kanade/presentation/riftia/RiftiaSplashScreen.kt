@@ -309,7 +309,7 @@ fun RiftiaSplashOverlay(
                             scaleX = rScale
                             scaleY = rScale
                             rotationY = rRotY
-                            cameraDistance = 14f * density
+                            cameraDistance = 14f * density.density
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && rBlurPx > 0.35f) {
                                 renderEffect = RenderEffect
                                     .createBlurEffect(rBlurPx, rBlurPx, Shader.TileMode.DECAL)

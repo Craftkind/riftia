@@ -256,7 +256,13 @@ class MainActivity : BaseActivity() {
                 val lightStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
                 val darkStyle = SystemBarStyle.dark(Color.TRANSPARENT)
                 enableEdgeToEdge(
-                    statusBarStyle = if (!showRiftiaSplash && statusBarBackgroundColor.luminance() > 0.5) lightStyle else darkStyle,
+                    statusBarStyle = if (!showRiftiaSplash &&
+                        statusBarBackgroundColor.luminance() > 0.5
+                    ) {
+                        lightStyle
+                    } else {
+                        darkStyle
+                    },
                     navigationBarStyle = if (showRiftiaSplash || isSystemInDarkTheme) darkStyle else lightStyle,
                 )
             }
@@ -312,7 +318,9 @@ class MainActivity : BaseActivity() {
                                 navigator = navigator,
                                 sceneStrategies = listOf(twoPaneStrategy, overlaySheetSceneStrategy),
                                 transitionSpec = { materialSharedAxisX(forward = true, slideDistance = slideDistance) },
-                                popTransitionSpec = { materialSharedAxisX(forward = false, slideDistance = slideDistance) },
+                                popTransitionSpec = {
+                                    materialSharedAxisX(forward = false, slideDistance = slideDistance)
+                                },
                                 predictivePopTransitionSpec = { predictiveBackPop() },
                                 entryDecorators = listOf(
                                     rememberSaveableStateHolderNavEntryDecorator(),
